@@ -1,16 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
 import { after, before, test } from 'node:test';
-import { createApp } from '../src/app.js';
-import { createPool, migrate, seed } from '../src/db.js';
+import { migrate, seed } from '../src/db.js';
+import { startTestServer } from '../test-support/start-test-server.js';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
-if (!databaseUrl) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL test database.');
-
-const schema = `bookbox_test_${randomBytes(8).toString('hex')}`;
-const master = createPool(databaseUrl);
-const pool = createPool(databaseUrl, { options: `-c search_path=${schema} -c timezone=UTC` });
 const masterAndMargarita = '40000000-0000-4000-8000-000000000001';
 const dune = '40000000-0000-4000-8000-000000000002';
 const nineteenEightyFour = '40000000-0000-4000-8000-000000000003';
@@ -19,29 +11,16 @@ const missingBook = '40000000-0000-4000-8000-000000000099';
 
 const delivery = { method: 'courier', city: 'Минск', street: 'Книжная', house: '12', recipientName: 'Анна' };
 const password = 'example-test-password';
-let server;
+let stop;
+let pool;
 let baseUrl;
-let schemaCreated = false;
 
 before(async () => {
-  await master.query(`CREATE SCHEMA ${schema}`);
-  schemaCreated = true;
-  assert.deepEqual(await migrate(pool), ['001_initial_schema.sql']);
-  await seed(pool);
-  const app = createApp({ pool, jwtSecret: randomBytes(32).toString('hex') });
-  server = app.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  ({ pool, baseUrl, stop } = await startTestServer(process.env.TEST_DATABASE_URL));
 });
 
 after(async () => {
-  if (server?.listening) await new Promise((resolve) => server.close(resolve));
-  await pool.end();
-  try {
-    if (schemaCreated) await master.query(`DROP SCHEMA ${schema} CASCADE`);
-  } finally {
-    await master.end();
-  }
+  await stop?.();
 });
 
 async function request(path, { method = 'GET', token, data } = {}) {
@@ -68,6 +47,8 @@ function checkout(token, giftWrap = false) {
 
 test('migration and demo data are repeatable', async () => {
   assert.deepEqual(await migrate(pool), []);
+  const { rows: applied } = await pool.query('SELECT version FROM schema_migrations');
+  assert.deepEqual(applied.map(({ version }) => version), ['001_initial_schema.sql']);
   await seed(pool);
   const { rows: [{ books, roles }] } = await pool.query(`
     SELECT (SELECT count(*)::int FROM books) AS books, (SELECT count(*)::int FROM roles) AS roles

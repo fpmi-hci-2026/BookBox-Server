@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { lockedCart, touchCart } from './cart.js';
 import { inTransaction } from './db.js';
-import { location, notFound, parseInput, Problem } from './http.js';
+import { jsonBody, location, notFound, parseInput, Problem } from './http.js';
 import { orderQuery, orderRequest, pageOffset, resourceId } from './validation.js';
 
 const deliveryFee = { courier: '5.00', pickup: '0.00', post: '4.00' };
@@ -88,7 +88,7 @@ export function orderRoutes(pool) {
     response.json({ items, page: query.page, pageSize: query.pageSize, total });
   });
 
-  router.post('/', async (request, response) => {
+  router.post('/', jsonBody, async (request, response) => {
     const input = parseInput(orderRequest, request.body);
     const order = await createOrder(pool, request.account.id, input);
     response.status(201).location(location(request, `/${order.id}`)).json(order);

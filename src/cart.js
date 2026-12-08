@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { bookSummary } from './catalog.js';
 import { inTransaction } from './db.js';
-import { notFound, parseInput } from './http.js';
+import { jsonBody, notFound, parseInput } from './http.js';
 import { cartItem, resourceId } from './validation.js';
 
 async function ensureCart(db, accountId) {
@@ -44,7 +44,7 @@ export function cartRoutes(pool) {
     response.json(await readCart(pool, request.account.id));
   });
 
-  router.put('/items/:bookId', async (request, response) => {
+  router.put('/items/:bookId', jsonBody, async (request, response) => {
     const bookId = resourceId(request.params.bookId);
     const { quantity } = parseInput(cartItem, request.body);
     const accountId = request.account.id;

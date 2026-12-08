@@ -5,7 +5,8 @@ z.config(z.locales.ru());
 
 export const uuid = z.uuid();
 const queryInteger = z.string().regex(/^\d+$/).transform(Number);
-const price = z.string().regex(/^\d+(?:\.\d+)?$/).transform(Number).pipe(z.number().nonnegative());
+const price = z.string().regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)
+  .transform(Number).pipe(z.number().nonnegative());
 const requiredText = (max) => z.string().trim().min(1).max(max);
 const email = z.string().trim().max(254).pipe(z.email()).transform((value) => value.toLowerCase());
 const phone = z.string().trim().max(32);

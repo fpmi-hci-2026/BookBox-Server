@@ -1,3 +1,7 @@
+import { json } from 'express';
+
+const parseJson = json({ limit: '16kb' });
+
 export class Problem extends Error {
   constructor(status, code, title, details = {}) {
     super(title);
@@ -32,6 +36,15 @@ export function location(request, suffix) {
   return `${request.protocol}://${request.get('host')}${request.baseUrl}${suffix}`;
 }
 
+function unsupportedMediaType() {
+  return new Problem(415, 'unsupported_media_type', 'Требуется JSON в кодировке UTF-8');
+}
+
+export function jsonBody(request, response, next) {
+  if (request.is('application/json') === false) throw unsupportedMediaType();
+  return parseJson(request, response, next);
+}
+
 export function handleError(error, _request, response, next) {
   if (response.headersSent) return next(error);
 
@@ -40,6 +53,10 @@ export function handleError(error, _request, response, next) {
     problem = new Problem(400, 'bad_request', 'Некорректный JSON');
   } else if (error.type === 'entity.too.large') {
     problem = new Problem(413, 'payload_too_large', 'Запрос слишком большой');
+  } else if (error.status === 415) {
+    problem = unsupportedMediaType();
+  } else if (error.status === 400) {
+    problem = new Problem(400, 'bad_request', 'Некорректный запрос');
   } else if (!(error instanceof Problem)) {
     console.error(error);
     problem = new Problem(500, 'internal_error', 'Ошибка сервера');

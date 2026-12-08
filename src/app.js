@@ -15,7 +15,7 @@ export function createApp({ pool, jwtSecret }) {
   api.use(catalogRoutes(pool), accountRoutes(pool, auth));
   api.use('/me/cart', auth.authenticate, requireBuyer, cartRoutes(pool));
   api.use('/me/orders', auth.authenticate, requireBuyer, orderRoutes(pool));
-  app.use('/v1', express.json({ limit: '16kb' }), api);
+  app.use('/v1', api);
   app.use(() => { throw notFound('Маршрут не найден'); });
   app.use(handleError);
 

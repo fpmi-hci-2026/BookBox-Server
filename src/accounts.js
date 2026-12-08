@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { Router } from 'express';
 import { SignJWT, jwtVerify } from 'jose';
 import { inTransaction } from './db.js';
-import { location, parseInput, Problem, unauthorized } from './http.js';
+import { jsonBody, location, parseInput, Problem, unauthorized } from './http.js';
 import { login, profileUpdate, registration, uuid } from './validation.js';
 
 const deriveKey = promisify(scrypt);
@@ -86,7 +86,7 @@ export function requireBuyer(request, _response, next) {
 export function accountRoutes(pool, { session, authenticate }) {
   const router = Router();
 
-  router.post('/auth/register', async (request, response) => {
+  router.post('/auth/register', jsonBody, async (request, response) => {
     const { email, password, displayName, phone } = parseInput(registration, request.body);
     const hash = await hashPassword(password);
     const account = await inTransaction(pool, async (db) => {
@@ -102,7 +102,7 @@ export function accountRoutes(pool, { session, authenticate }) {
     response.status(201).location(location(request, '/me')).json(await session(account));
   });
 
-  router.post('/auth/login', async (request, response) => {
+  router.post('/auth/login', jsonBody, async (request, response) => {
     const { email, password } = parseInput(login, request.body);
     const { rows: [record] } = await pool.query(`
       SELECT ${accountColumns}, a.password_hash AS "passwordHash" FROM accounts a WHERE a.email = $1
@@ -114,7 +114,7 @@ export function accountRoutes(pool, { session, authenticate }) {
 
   router.get('/me', authenticate, (request, response) => response.json(request.account));
 
-  router.patch('/me', authenticate, async (request, response) => {
+  router.patch('/me', authenticate, jsonBody, async (request, response) => {
     const status = request.body && Object.keys(request.body).length ? 422 : 400;
     const { displayName, phone } = parseInput(profileUpdate, request.body, status);
     const { rows: [account] } = await pool.query(`
