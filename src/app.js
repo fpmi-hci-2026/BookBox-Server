@@ -8,6 +8,28 @@ import { orderRoutes } from './orders.js';
 export function createApp({ pool, jwtSecret }) {
   const app = express();
   app.disable('x-powered-by');
+
+  const corsOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (corsOrigins.length > 0) {
+    app.use((request, response, next) => {
+      const origin = request.get('origin');
+      if (origin && corsOrigins.includes(origin)) {
+        response.set('Access-Control-Allow-Origin', origin);
+        response.set('Vary', 'Origin');
+        response.set('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+        response.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        if (request.method === 'OPTIONS') {
+          response.status(204).end();
+          return;
+        }
+      }
+      next();
+    });
+  }
+
   app.get('/health', (_request, response) => response.json({ status: 'ok' }));
 
   const api = express.Router();
