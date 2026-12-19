@@ -50,7 +50,7 @@ export function cartRoutes(pool) {
     const accountId = request.account.id;
     const cart = await inTransaction(pool, async (db) => {
       const cartId = await lockedCart(db, accountId);
-      const { rowCount } = await db.query('SELECT id FROM books WHERE id = $1 FOR KEY SHARE', [bookId]);
+      const { rowCount } = await db.query('SELECT id FROM books WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [bookId]);
       if (!rowCount) throw notFound('Книга не найдена');
       const changed = await db.query(`
         INSERT INTO cart_items (cart_id, book_id, quantity) VALUES ($1, $2, $3)

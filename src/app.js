@@ -1,5 +1,6 @@
 import express from 'express';
-import { accountRoutes, authentication, requireBuyer } from './accounts.js';
+import { accountRoutes, authentication, requireAdmin, requireBuyer } from './accounts.js';
+import { adminRoutes } from './admin.js';
 import { cartRoutes } from './cart.js';
 import { catalogRoutes } from './catalog.js';
 import { handleError, notFound } from './http.js';
@@ -35,6 +36,7 @@ export function createApp({ pool, jwtSecret }) {
   const api = express.Router();
   const auth = authentication(pool, jwtSecret);
   api.use(catalogRoutes(pool), accountRoutes(pool, auth));
+  api.use('/admin', auth.authenticate, requireAdmin, adminRoutes(pool));
   api.use('/me/cart', auth.authenticate, requireBuyer, cartRoutes(pool));
   api.use('/me/orders', auth.authenticate, requireBuyer, orderRoutes(pool));
   app.use('/v1', api);

@@ -54,6 +54,29 @@ export const profileUpdate = z.object({
 
 export const cartItem = z.object({ quantity: z.int().min(1).max(99) });
 
+export const bookInput = z.object({
+  title: requiredText(300),
+  authors: z.array(requiredText(200)).min(1).max(10)
+    .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length,
+      'Авторы не должны повторяться'),
+  publisherId: uuid,
+  genreIds: z.array(uuid).max(20).refine((ids) => new Set(ids).size === ids.length,
+    'Жанры не должны повторяться').default([]),
+  price: z.number().min(0).max(99999999.99)
+    .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001,
+      'Цена должна содержать не более двух знаков после запятой'),
+  stock: z.int().min(0).max(2147483647),
+  isbn: requiredText(17).nullable().optional().default(null),
+  publicationYear: z.int().min(1).max(2100).nullable().optional().default(null),
+  description: z.string().trim().max(5000).nullable().optional().default(null),
+  preorderEnabled: z.boolean().default(false),
+}).strict();
+
+export const adminCatalogQuery = z.object({
+  ...pagination,
+  q: z.string().trim().max(200).optional(),
+});
+
 export const orderQuery = z.object({
   ...pagination,
   status: z.enum(['pending_payment', 'paid', 'processing', 'shipped', 'delivered', 'cancelled']).optional(),

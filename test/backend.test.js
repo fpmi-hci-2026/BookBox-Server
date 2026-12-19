@@ -48,7 +48,7 @@ function checkout(token, giftWrap = false) {
 test('migration and demo data are repeatable', async () => {
   assert.deepEqual(await migrate(pool), []);
   const { rows: applied } = await pool.query('SELECT version FROM schema_migrations');
-  assert.deepEqual(applied.map(({ version }) => version), ['001_initial_schema.sql']);
+  assert.deepEqual(applied.map(({ version }) => version).sort(), ['001_initial_schema.sql', '002_catalog_administration.sql']);
   await seed(pool);
   const { rows: [{ books, roles }] } = await pool.query(`
     SELECT (SELECT count(*)::int FROM books) AS books, (SELECT count(*)::int FROM roles) AS roles
