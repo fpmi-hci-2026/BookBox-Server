@@ -140,7 +140,14 @@ test('cart quantity is validated, repeat PUT is stable and carts are private', a
   assert.equal((await setQuantity(token, missingBook, 1)).status, 404);
   assert.deepEqual((await request('/v1/me/cart', { token: other })).body.items, []);
   assert.equal((await request(`/v1/me/cart/items/${masterAndMargarita}`, { method: 'DELETE', token })).status, 204);
-  assert.equal((await request(`/v1/me/cart/items/${masterAndMargarita}`, { method: 'DELETE', token })).status, 404);
+  assert.equal((await request(`/v1/me/cart/items/${masterAndMargarita}`, { method: 'DELETE', token })).status, 204);
+  const tooMany = await setQuantity(token, lastCopy, 2);
+  assert.equal(tooMany.status, 409);
+  assert.equal(tooMany.body.code, 'insufficient_stock');
+  assert.deepEqual(
+    tooMany.body.unavailableItems.map(({ bookId, requested, available }) => ({ bookId, requested, available })),
+    [{ bookId: lastCopy, requested: 2, available: 1 }],
+  );
   await setQuantity(token, nineteenEightyFour, 1);
   assert.equal((await request('/v1/me/cart', { method: 'DELETE', token })).status, 204);
   assert.deepEqual((await request('/v1/me/cart', { token })).body.items, []);
@@ -174,15 +181,25 @@ test('empty cart and insufficient stock leave orders, cart and stock consistent'
   assert.equal(empty.status, 409);
   assert.equal(empty.body.code, 'empty_cart');
   assert.equal((await request('/v1/me/orders', { method: 'POST', token, data: { delivery } })).status, 422);
-  await setQuantity(token, dune, 1);
+  const outOfStock = await setQuantity(token, dune, 1);
+  assert.equal(outOfStock.status, 409);
+  assert.equal(outOfStock.body.code, 'insufficient_stock');
+  assert.deepEqual(outOfStock.body.unavailableItems, [{ bookId: dune, title: 'Дюна', requested: 1, available: 0 }]);
   const cart = await setQuantity(token, nineteenEightyFour, 2);
-  const shortage = await checkout(token);
-  assert.equal(shortage.status, 409);
-  assert.equal(shortage.body.code, 'insufficient_stock');
-  assert.deepEqual(shortage.body.unavailableItems, [{ bookId: dune, title: 'Дюна', requested: 1, available: 0 }]);
-  assert.deepEqual((await request('/v1/me/cart', { token })).body, cart.body);
-  assert.equal((await request(`/v1/books/${nineteenEightyFour}`)).body.stock, 8);
-  assert.equal((await request('/v1/me/orders', { token })).body.total, 0);
+  await pool.query('UPDATE books SET stock = 1 WHERE id = $1', [nineteenEightyFour]);
+  try {
+    const shortage = await checkout(token);
+    assert.equal(shortage.status, 409);
+    assert.equal(shortage.body.code, 'insufficient_stock');
+    assert.deepEqual(shortage.body.unavailableItems, [{ bookId: nineteenEightyFour, title: '1984', requested: 2, available: 1 }]);
+    const preserved = (await request('/v1/me/cart', { token })).body;
+    assert.equal(preserved.totalQuantity, cart.body.totalQuantity);
+    assert.deepEqual(preserved.items.map(({ book, quantity }) => [book.id, quantity]),
+      [[nineteenEightyFour, 2]]);
+    assert.equal((await request('/v1/me/orders', { token })).body.total, 0);
+  } finally {
+    await pool.query('UPDATE books SET stock = 8 WHERE id = $1', [nineteenEightyFour]);
+  }
 });
 
 test('parallel checkouts allow only one reservation of the last copy', async () => {
