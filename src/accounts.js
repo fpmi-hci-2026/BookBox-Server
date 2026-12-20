@@ -83,6 +83,13 @@ export function requireBuyer(request, _response, next) {
   next();
 }
 
+export function requireAdmin(request, _response, next) {
+  if (!request.account.roles.includes('admin')) {
+    throw new Problem(403, 'forbidden', 'Операция доступна администратору');
+  }
+  next();
+}
+
 export function accountRoutes(pool, { session, authenticate }) {
   const router = Router();
 
