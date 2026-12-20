@@ -1,6 +1,7 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { accountRoutes, authentication, requireBuyer } from './accounts.js';
+import { accountRoutes, authentication, requireAdmin, requireBuyer } from './accounts.js';
+import { adminRoutes } from './admin.js';
 import { cartRoutes } from './cart.js';
 import { catalogRoutes } from './catalog.js';
 import { handleError, notFound } from './http.js';
@@ -39,10 +40,12 @@ export function createApp({ pool, jwtSecret }) {
     type: 'https://api.bookbox.example/problems/rate-limit-exceeded',
     title: 'Слишком много запросов', status: 429, code: 'rate_limit_exceeded',
   };
-  api.use(rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitResponse }));
-  api.use(['/auth/register', '/auth/login'], rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitResponse }));
+  const isE2eTest = process.env.NODE_ENV === 'test' && process.env.BOOKBOX_E2E === '1';
+  api.use(rateLimit({ windowMs: 60_000, limit: isE2eTest ? 10000 : 300, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitResponse }));
+  api.use(['/auth/register', '/auth/login'], rateLimit({ windowMs: 15 * 60_000, limit: isE2eTest ? 10000 : 20, standardHeaders: 'draft-8', legacyHeaders: false, message: rateLimitResponse }));
   const auth = authentication(pool, jwtSecret);
   api.use(catalogRoutes(pool), accountRoutes(pool, auth));
+  api.use('/admin', auth.authenticate, requireAdmin, adminRoutes(pool));
   api.use('/me/cart', auth.authenticate, requireBuyer, cartRoutes(pool));
   api.use('/me/orders', auth.authenticate, requireBuyer, orderRoutes(pool));
   app.use('/v1', api);

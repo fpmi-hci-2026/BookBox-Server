@@ -15,7 +15,7 @@ const orderView = `jsonb_build_object(
     'house', o.delivery_house, 'apartment', o.delivery_apartment, 'recipientName', o.recipient_name
   ),
   'items', ARRAY(
-    SELECT jsonb_build_object('bookId', i.book_id, 'title', b.title, 'quantity', i.quantity,
+    SELECT jsonb_build_object('bookId', i.book_id, 'title', i.book_title, 'quantity', i.quantity,
       'unitPrice', i.unit_price, 'lineTotal', i.unit_price * i.quantity)
     FROM order_items i JOIN books b ON b.id = i.book_id
     WHERE i.order_id = o.id ORDER BY i.book_id
@@ -35,7 +35,8 @@ async function createOrder(pool, accountId, { delivery, giftWrap }) {
     const cartId = await lockedCart(db, accountId);
     // Lock the books in the same order for every checkout, even across different carts.
     const { rows: items } = await db.query(`
-      SELECT b.id AS "bookId", b.title, ci.quantity AS requested, b.stock AS available
+      SELECT b.id AS "bookId", b.title, ci.quantity AS requested,
+        CASE WHEN b.deleted_at IS NULL THEN b.stock ELSE 0 END AS available
       FROM cart_items ci JOIN books b ON b.id = ci.book_id
       WHERE ci.cart_id = $1 ORDER BY b.id FOR NO KEY UPDATE OF b
     `, [cartId]);
@@ -57,8 +58,8 @@ async function createOrder(pool, accountId, { delivery, giftWrap }) {
     `, [accountId, delivery.method, delivery.city, delivery.street, delivery.house, delivery.apartment,
       delivery.recipientName, giftWrap, deliveryFee[delivery.method], giftWrap ? giftWrapFee : '0.00', cartId]);
     await db.query(`
-      INSERT INTO order_items (order_id, book_id, quantity, unit_price)
-      SELECT $1, ci.book_id, ci.quantity, b.price
+      INSERT INTO order_items (order_id, book_id, quantity, unit_price, book_title)
+      SELECT $1, ci.book_id, ci.quantity, b.price, b.title
       FROM cart_items ci JOIN books b ON b.id = ci.book_id WHERE ci.cart_id = $2
     `, [id, cartId]);
     await db.query(`

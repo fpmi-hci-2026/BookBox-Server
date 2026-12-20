@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { bookSummary } from './catalog.js';
 import { inTransaction } from './db.js';
-import { jsonBody, notFound, parseInput } from './http.js';
+import { jsonBody, notFound, parseInput, Problem } from './http.js';
 import { cartItem, resourceId } from './validation.js';
 
 async function ensureCart(db, accountId) {
@@ -50,8 +50,20 @@ export function cartRoutes(pool) {
     const accountId = request.account.id;
     const cart = await inTransaction(pool, async (db) => {
       const cartId = await lockedCart(db, accountId);
-      const { rowCount } = await db.query('SELECT id FROM books WHERE id = $1 FOR KEY SHARE', [bookId]);
-      if (!rowCount) throw notFound('Книга не найдена');
+      const { rows: [book] } = await db.query(
+        'SELECT id, title, stock FROM books WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [bookId],
+      );
+      if (!book) throw notFound('Книга не найдена');
+      if (quantity > book.stock) {
+        throw new Problem(409, 'insufficient_stock', 'Недостаточно книг на складе', {
+          unavailableItems: [{
+            bookId: book.id,
+            title: book.title,
+            requested: quantity,
+            available: book.stock,
+          }],
+        });
+      }
       const changed = await db.query(`
         INSERT INTO cart_items (cart_id, book_id, quantity) VALUES ($1, $2, $3)
         ON CONFLICT (cart_id, book_id) DO UPDATE SET quantity = EXCLUDED.quantity
@@ -68,7 +80,7 @@ export function cartRoutes(pool) {
     await inTransaction(pool, async (db) => {
       const cartId = await lockedCart(db, request.account.id);
       const { rowCount } = await db.query('DELETE FROM cart_items WHERE cart_id = $1 AND book_id = $2', [cartId, bookId]);
-      if (!rowCount) throw notFound('Позиция в корзине не найдена');
+      if (!rowCount) return;
       await touchCart(db, cartId);
     });
     response.sendStatus(204);
